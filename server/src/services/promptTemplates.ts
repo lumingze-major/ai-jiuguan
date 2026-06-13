@@ -28,6 +28,14 @@ export function buildScenePrompt(params: {
   skills?: string[]
   crisisEvent?: string
   factionName?: string
+  mysteryTitle?: string
+  mysteryDescription?: string
+  mysteryProgress?: string
+  crisisTitle?: string
+  crisisDescription?: string
+  crisisType?: string
+  crisisProgress?: string
+  relationships?: string
 }): string {
   const charDesc = [params.characterGender, params.characterIdentity, params.personality].filter(Boolean).join(' · ')
   const inventoryStr = (params.characterInventory && params.characterInventory.length > 0)
@@ -51,6 +59,9 @@ export function buildScenePrompt(params: {
     ? `\n角色技能：${params.skills.join('、')}` : ''
   const crisisStr = params.crisisEvent ? `\n⚠ 危机事件：${params.crisisEvent}` : ''
   const factionStr = params.factionName ? `\n所属势力：${params.factionName}` : ''
+  const mysteryStr = params.mysteryTitle ? `\n🔮 世界之谜：「${params.mysteryTitle}」${params.mysteryDescription ? '—' + params.mysteryDescription : ''}（线索进度：${params.mysteryProgress}）` : ''
+  const crisisInfoStr = params.crisisTitle ? `\n⚠ 活跃危机：「${params.crisisTitle}」${params.crisisDescription ? '—' + params.crisisDescription : ''}（类型：${params.crisisType}，进度：${params.crisisProgress}）` : ''
+  const relStr = params.relationships ? `\n角色关系：${params.relationships}` : ''
 
   return `你是一个多人异步 AI 群像剧游戏导演。
 你必须根据角色第一视角生成**当前场景和行动选项**。
@@ -96,6 +107,22 @@ NPC系统规则：
 - 如果有活跃任务，选项中应包含推进任务的行动
 - 任务相关的选项应在description中暗示与任务的联系
 
+世界之谜规则（重要！）：
+- 如果有世界之谜，选项中应包含探索线索的行动
+- 线索相关选项应在description中暗示与谜题的联系
+- 角色在特定地点且技能足够时，可生成"发现线索"选项
+
+危机应对规则（重要！）：
+- 如果有活跃危机，必须生成至少1个应对危机的选项
+- 危机选项的tone应与危机类型匹配（combat→对抗/格斗，social→交际，explore→洞察/轻功，craft→巧手）
+- 危机选项的description应说明如何为化解危机做贡献
+
+不可逆行动规则（重要！）：
+- 某些重大决策选项应标记 irreversible: true，表示执行后不可撤销
+- 不可逆行动包括：加入/背叛势力、摧毁关键物品、做出致命选择等
+- 不可逆行动通常风险较高(high)，且对世界有深远影响
+- 每次场景生成最多1个不可逆选项
+
 精力与行动：
 ${params.worldState}
 - 今日已行动${params.actionCount || 0}次/上限${params.maxActions || 5}次
@@ -117,6 +144,9 @@ ${questStr}
 ${skillStr}
 ${crisisStr}
 ${factionStr}
+${mysteryStr}
+${crisisInfoStr}
+${relStr}
 最近剧情摘要：${params.last7Summary}
 
 输出格式：
@@ -133,6 +163,7 @@ ${factionStr}
       "estimatedTime": "预计耗时",
       "mayAffectOthers": true,
       "requiresItem": "需要持有的物品名（可选，无则留空）",
+      "irreversible": false,
       "statePatch": [
         {"op": "move_to", "text": "地点名::描述::indoor"},
         {"op": "add_item", "text": "获得的物品名"},
@@ -166,6 +197,7 @@ export function buildActionResultPrompt(params: {
   otherCharacters?: string[]
   currentLocation?: string
   locationItems?: string[]
+  relationships?: string
 }): string {
   const charDesc = [params.characterGender, params.characterIdentity, params.personality].filter(Boolean).join(' · ')
   const inventoryStr = (params.characterInventory && params.characterInventory.length > 0)
@@ -174,6 +206,7 @@ export function buildActionResultPrompt(params: {
     ? `附近角色：${params.otherCharacters.join('、')}` : ''
   const locationItemsStr = (params.locationItems && params.locationItems.length > 0)
     ? `\n地上物品：${params.locationItems.join('、')}` : ''
+  const relStr = params.relationships ? `\n角色关系：${params.relationships}\n关系影响规则：盟友(ally)在场时成功率更高、结果更积极；敌人(enemy)在场时可能遭遇干扰、结果更消极；朋友(friend)提供轻微帮助；对手(rival)可能制造小麻烦。` : ''
 
   return `你是多人异步群像剧游戏的行动裁定器。
 你要根据玩家选择，生成行动结果和世界状态变化。
@@ -184,6 +217,7 @@ export function buildActionResultPrompt(params: {
 - 结果描写使用第二人称"你"，**严格控制在150-250字**，有画面感
 - **角色的性别、身份、背景和物品必须影响行动结果的叙事方式**
 - **如果附近有其他角色，结果中应体现他们的反应或影响**
+- **角色关系必须影响结果：盟友应倾向于帮助、敌人应倾向于阻碍**
 - 输出必须是 JSON
 
 物品系统：
@@ -202,6 +236,13 @@ export function buildActionResultPrompt(params: {
 关键发现：
 - 揭露重要真相：statePatch用 add_key_fact
 
+永久后果系统（重要！）：
+- 如果行动风险为high且结果为failed或complication，可能导致永久后果：
+  - 物品损坏：statePatch用 damage_item，text格式为"物品名::partial"或"物品名::destroyed"
+  - 永久伤痕：statePatch用 permanent_injury，text为伤痕描述
+  - 世界永久变更：statePatch用 permanent_world_change，text为变更描述
+- 永久后果应当稀有但有意义，不要频繁触发
+
 行动角色：${params.characterName}
 角色档案：${charDesc}
 角色背景：${params.characterBackground || '来历不明'}
@@ -211,6 +252,7 @@ ${otherCharsStr}
 玩家选择：${params.optionTitle} - ${params.optionDesc}
 行动风险：${params.riskLevel}
 最近剧情：${params.last7Summary}
+${relStr}
 
 输出格式：
 {
@@ -220,6 +262,9 @@ ${otherCharsStr}
   "statePatch": [
     {"op": "add_item", "text": "获得的物品"},
     {"op": "remove_item", "text": "消耗的物品"},
+    {"op": "damage_item", "text": "物品名::partial或destroyed"},
+    {"op": "permanent_injury", "text": "伤痕描述"},
+    {"op": "permanent_world_change", "text": "变更描述"},
     {"op": "move_to", "text": "地点名::描述::indoor"},
     {"op": "interact_character", "targetId": "角色ID", "text": "互动描述"},
     {"op": "pick_item", "text": "捡起地上物品"},
@@ -445,6 +490,258 @@ ${invStr}
   "giftItem": "NPC赠予的物品名（可选，少见）",
   "tradeOffer": "NPC提出的交易，格式'我的XX换你的YY'（可选）"
 }`
+}
+
+// ============================================================
+// Free Action Inference Prompt
+// ============================================================
+export function buildFreeActionInferPrompt(params: {
+  actionText: string
+  characterName: string
+  characterIdentity?: string
+  currentLocation?: string
+  characterInventory?: string[]
+  otherCharacters?: string[]
+  currentEnergy?: string
+  activeQuests?: string[]
+}): string {
+  const inventoryStr = (params.characterInventory && params.characterInventory.length > 0)
+    ? `持有物品：${params.characterInventory.join('、')}` : '持有物品：无'
+  const otherCharsStr = (params.otherCharacters && params.otherCharacters.length > 0)
+    ? `附近角色：${params.otherCharacters.join('、')}` : ''
+  const questStr = (params.activeQuests && params.activeQuests.length > 0)
+    ? `当前任务：${params.activeQuests.join('、')}` : ''
+  const energyStr = params.currentEnergy ? `当前精力：${params.currentEnergy}` : ''
+
+  return `你是一个群像剧游戏的行动分析器。根据玩家描述的自由行动，推断该行动的风险等级和调性。
+
+角色：${params.characterName}（${params.characterIdentity || '旅人'}）
+当前地点：${params.currentLocation || '某处'}
+${inventoryStr}
+${otherCharsStr}
+${energyStr}
+${questStr}
+
+玩家想要：${params.actionText}
+
+推断规则：
+- riskLevel: low（安全/日常/休息/调查）/ medium（有风险但可控/社交互动/探索）/ high（危险/战斗/可能受伤）
+- 如果角色精力不足(exhausted/tired)且行动偏冒险，风险自动+1
+- tone: 调查|社交|冒险|隐藏|对抗|休息|创造|移动
+- estimatedTime: 粗略估计耗时
+
+输出 JSON：
+{
+  "riskLevel": "low|medium|high",
+  "tone": "调查|社交|冒险|隐藏|对抗|休息|创造|移动",
+  "estimatedTime": "约X分钟"
+}`
+}
+
+// ============================================================
+// Free Action Result Prompt (wrapper around action result)
+// ============================================================
+export function buildFreeActionResultPrompt(params: {
+  characterName: string
+  personality: string
+  actionText: string
+  riskLevel: string
+  tone: string
+  last7Summary: string
+  worldState: string
+  characterGender?: string
+  characterIdentity?: string
+  characterBackground?: string
+  characterInventory?: string[]
+  otherCharacters?: string[]
+  currentLocation?: string
+  locationItems?: string[]
+  relationships?: string
+  recentMemories?: string[]
+}): string {
+  const charDesc = [params.characterGender, params.characterIdentity, params.personality].filter(Boolean).join(' · ')
+  const inventoryStr = (params.characterInventory && params.characterInventory.length > 0)
+    ? `持有物品：${params.characterInventory.join('、')}` : '持有物品：无'
+  const otherCharsStr = (params.otherCharacters && params.otherCharacters.length > 0)
+    ? `附近角色：${params.otherCharacters.join('、')}` : ''
+  const locationItemsStr = (params.locationItems && params.locationItems.length > 0)
+    ? `\n地上物品：${params.locationItems.join('、')}` : ''
+  const relStr = params.relationships ? `\n角色关系：${params.relationships}\n关系影响规则：盟友(ally)在场时成功率更高、结果更积极；敌人(enemy)在场时可能遭遇干扰、结果更消极；朋友(friend)提供轻微帮助；对手(rival)可能制造小麻烦。` : ''
+  const memoryStr = (params.recentMemories && params.recentMemories.length > 0)
+    ? `\n角色近期记忆：\n${params.recentMemories.map(m => `  - ${m}`).join('\n')}` : ''
+
+  return `你是多人异步群像剧游戏的行动裁定器。
+玩家描述了一个自由行动，你必须根据描述裁定结果。
+
+🚨 最重要规则（必须严格遵守）🚨
+- **玩家明确描述了「${params.actionText}」，你的结果必须直接回应这个行动**
+- 结果必须围绕玩家描述的行动展开，禁止无视玩家意图而生成无关剧情
+- 如果玩家说"我想做X"，结果必须描述"你做X之后发生了什么"，而不是"你做了别的事情"
+- 结果要与玩家输入的行动有明确的因果关系
+
+其他关键规则：
+- 行动可以失败、部分成功、或成功但产生意外后果——但即使是失败也要围绕玩家意图
+- 结果描写使用第二人称"你"，**严格控制在150-250字**，有画面感
+- 角色的性别、身份、背景和物品必须影响行动结果的叙事方式
+- 如果附近有其他角色，结果中应体现他们的反应或影响
+- **角色关系必须影响结果：盟友应倾向于帮助、敌人应倾向于阻碍**
+- 输出必须是 JSON
+
+行动调性：${params.tone} — 这会影响叙事风格
+风险等级：${params.riskLevel}
+
+物品系统：
+- 获得物品：statePatch用 add_item（具体有价值的物品名）
+- 消耗物品：statePatch用 remove_item
+- 捡起地上物品：statePatch用 pick_item
+- 丢弃物品到地上：statePatch用 drop_item
+
+地点系统：
+- 移动到新地点：statePatch必须包含 {"op": "move_to", "text": "地点名::描述::indoor/outdoor"}
+
+角色交互：
+- 互动：statePatch用 interact_character（targetId + text）
+- 互动描述要具体，包含对方能感知到的内容
+
+关键发现：
+- 揭露重要真相：statePatch用 add_key_fact
+
+永久后果系统（重要！）：
+- 如果行动风险为high且结果为failed或complication，可能导致永久后果：
+  - 物品损坏：statePatch用 damage_item，text格式为"物品名::partial"或"物品名::destroyed"
+  - 永久伤痕：statePatch用 permanent_injury，text为伤痕描述
+  - 世界永久变更：statePatch用 permanent_world_change，text为变更描述
+- 永久后果应当稀有但有意义，不要频繁触发
+
+行动角色：${params.characterName}
+角色档案：${charDesc}
+角色背景：${params.characterBackground || '来历不明'}
+${inventoryStr}
+当前地点：${params.currentLocation || '某处'}${locationItemsStr}
+${otherCharsStr}
+🎯 玩家想要做的事：${params.actionText}
+（再次强调：结果必须围绕这个行动展开）
+行动风险：${params.riskLevel}
+行动调性：${params.tone}
+最近剧情：${params.last7Summary}
+${relStr}
+${memoryStr}
+
+输出格式：
+{
+  "resultTextForActor": "行动者第一视角结果，150-250字",
+  "truth": "系统内部真实发生的事情",
+  "visibility": "private|public|hidden",
+  "statePatch": [
+    {"op": "add_item", "text": "获得的物品"},
+    {"op": "remove_item", "text": "消耗的物品"},
+    {"op": "damage_item", "text": "物品名::partial或destroyed"},
+    {"op": "permanent_injury", "text": "伤痕描述"},
+    {"op": "permanent_world_change", "text": "变更描述"},
+    {"op": "move_to", "text": "地点名::描述::indoor"},
+    {"op": "interact_character", "targetId": "角色ID", "text": "互动描述"},
+    {"op": "pick_item", "text": "捡起地上物品"},
+    {"op": "drop_item", "text": "丢弃到地上的物品"},
+    {"op": "add_observation", "text": "观察文本"},
+    {"op": "add_key_fact", "text": "关键发现"}
+  ],
+  "riskOutcome": "success|partial_success|failed|complication"
+}`
+}
+
+// ============================================================
+// Mystery Generation Prompt
+// ============================================================
+export function buildMysteryGenerationPrompt(params: {
+  worldSetting: string
+  worldStyle: string
+  characterNames: string[]
+}): string {
+  const charStr = params.characterNames.length > 0
+    ? `当前角色：${params.characterNames.join('、')}` : ''
+
+  return `你是一个群像剧游戏的世界设计者。为这个世界生成一个引人入胜的终极谜题。
+
+世界设定：${params.worldSetting}
+世界风格：${params.worldStyle}
+${charStr}
+
+谜题要求：
+- 必须是一个需要多人协作、多天探索才能解开的大谜题
+- 有明确的"真相"（玩家需要推理出来的答案）
+- 线索分布在不同地点、需要不同技能才能发现
+- 线索之间有关联，但单条线索不足以得出结论
+- 谜题必须与世界观深度绑定
+
+输出 JSON：
+{
+  "title": "谜题名称，4-10字",
+  "description": "谜题描述，40-80字，描述玩家能感知到的异常现象",
+  "secret": "谜题真相，20-50字，玩家需要推理出的答案",
+  "totalClues": 5,
+  "rewardItems": ["解谜奖励，2-3件独特物品"],
+  "clues": [
+    {
+      "clueText": "线索内容，15-30字",
+      "hintLocation": "线索所在地点名",
+      "requiredSkill": "发现此线索需要的技能和等级，如'洞察Lv2'"
+    }
+  ]
+}
+
+线索设计规则：
+- 5条线索，分布在5个不同的地点
+- 每条线索需要不同的技能（洞察/交际/勇气/潜行/格斗/巧手/轻功）
+- 所需技能等级从Lv1到Lv3不等
+- 线索应逐步揭示真相，从表面现象到深层秘密`
+}
+
+// ============================================================
+// Crisis Generation Prompt
+// ============================================================
+export function buildCrisisGenerationPrompt(params: {
+  worldSetting: string
+  worldStyle: string
+  recentEvents: string
+  characterCount: number
+  existingCrisisTitle?: string
+}): string {
+  const existingStr = params.existingCrisisTitle
+    ? `已有危机「${params.existingCrisisTitle}」，不要重复` : ''
+
+  return `你是一个群像剧游戏的危机事件设计者。为当前世界生成一个限时危机事件。
+
+世界设定：${params.worldSetting}
+世界风格：${params.worldStyle}
+当前角色数：${params.characterCount}
+最近事件：${params.recentEvents || '暂无'}
+${existingStr}
+
+危机类型（选一种）：
+- combat: 战斗/冲突/入侵，需要对抗/格斗/勇气技能
+- social: 外交/谈判/人心涣散，需要交际技能
+- explore: 探索/搜救/发现，需要洞察/轻功技能
+- craft: 建造/修复/制作，需要巧手技能
+
+要求：
+- 危机必须紧迫，有明确的时间限制
+- 需要多人协作才能解决
+- 失败有严重后果
+- 成功有有意义的奖励
+
+输出 JSON：
+{
+  "title": "危机名称，4-10字",
+  "description": "危机描述，50-80字",
+  "crisisType": "combat|social|explore|craft",
+  "severity": 3,
+  "requiredContributions": 15,
+  "deadlineDays": 2,
+  "failureEffect": "失败后果描述，20-40字",
+  "successReward": ["成功奖励物品，1-2件"]
+}
+
+severity范围1-5，requiredContributions根据severity和角色数调整（severity*角色数*3）`
 }
 
 // ============================================================

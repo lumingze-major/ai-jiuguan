@@ -77,6 +77,7 @@ export interface ActionOption {
   estimatedTime: string
   mayAffectOthers: boolean
   requiresItem?: string
+  irreversible?: boolean
   statePatch?: { op: string; text: string; targetId?: string }[]
 }
 
@@ -84,6 +85,8 @@ export interface ActionResult {
   resultText: string
   dreamText?: string
   actionsExhausted?: boolean
+  inferredRisk?: string
+  inferredTone?: string
   randomEvent: {
     eventTitle: string
     publicText: string
@@ -105,6 +108,13 @@ export interface ActionResult {
   createdObservationCount: number
   questCompleted?: string[]
   questRewards?: string[]
+  crisisContributed?: boolean
+  crisisResolved?: boolean
+  crisisTitle?: string
+  clueDiscovered?: boolean
+  clueText?: string
+  mysteryTitle?: string
+  mysteryProgress?: string
 }
 
 export interface LogEntry {
@@ -223,4 +233,56 @@ export interface KeyFact {
   relatedCharacterIds: string[]
   isResolved: boolean
   resolvedAt?: string
+}
+
+export interface WorldMystery {
+  id: string
+  title: string
+  description: string
+  totalClues: number
+  foundClueCount: number
+  isRevealed: boolean
+  rewardItems: string[]
+  clues: {
+    id: string
+    clueText: string
+    hintLocation: string
+    requiredSkill: string
+    found: boolean
+    foundByName: string
+  }[]
+}
+
+export interface CrisisData {
+  id: string
+  title: string
+  description: string
+  crisisType: string
+  severity: number
+  requiredContributions: number
+  currentContributions: number
+  deadline: string
+  isResolved: boolean
+  isFailed: boolean
+  failureEffect: string
+  successReward: string[]
+  contributions: {
+    characterName: string
+    actionText: string
+    contributionValue: number
+    skillUsed: string
+  }[]
+}
+
+export interface Relationship {
+  id: string
+  roomId: string
+  fromCharacterId: string
+  toCharacterId: string
+  toCharacterName: string
+  toCharacterIdentity: string
+  bondType: string
+  bondStrength: number
+  trustLevel: number
+  interactions: number
 }

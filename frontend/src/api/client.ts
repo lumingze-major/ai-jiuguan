@@ -1,4 +1,4 @@
-import type { Room, SceneData, ActionResult, Observation, DailyStory, Character, RoomSuggestion, CharacterSuggestion, GameMessage, GameLocation, Quest, Skill, Faction, NpcDialogueResult, RoomCharacter, KeyFact } from '../types'
+import type { Room, SceneData, ActionResult, Observation, DailyStory, Character, RoomSuggestion, CharacterSuggestion, GameMessage, GameLocation, Quest, Skill, Faction, NpcDialogueResult, RoomCharacter, KeyFact, WorldMystery, CrisisData, Relationship } from '../types'
 
 const BASE = import.meta.env.VITE_API_BASE || '/api'
 
@@ -73,6 +73,8 @@ export const api = {
     request<SceneData>('/game/generate-options', { method: 'POST', body: JSON.stringify({ roomId, characterId, forceRefresh, lastActText }) }, 30000),
   act: (roomId: string, characterId: string, optionId: string, optionText: string) =>
     request<ActionResult>('/game/act', { method: 'POST', body: JSON.stringify({ roomId, characterId, optionId, optionText }) }, 30000),
+  freeAct: (roomId: string, characterId: string, actionText: string) =>
+    request<ActionResult>('/game/free-act', { method: 'POST', body: JSON.stringify({ roomId, characterId, actionText }) }, 30000),
   rest: (roomId: string, characterId: string) =>
     request<ActionResult>('/game/rest', { method: 'POST', body: JSON.stringify({ roomId, characterId }) }, 30000),
 
@@ -81,7 +83,7 @@ export const api = {
   getTodaySummary: (characterId: string) =>
     request<{ myEvents: { action: string; detail: string; size: string; impact: string }[]; worldEvents: { action: string; detail: string; size: string; impact: string }[]; otherCharacters: { name: string; identity: string; location: string; status: string }[]; quests: { title: string; progress: number; target: number; done: boolean }[] }>('/game/today-summary/' + characterId),
 
-  sendMessage: (data: { fromCharacterId: string; toCharacterId: string; text: string; roomId: string; giftItem?: string; replyToId?: string }) =>
+  sendMessage: (data: { fromCharacterId: string; toCharacterId: string; text: string; roomId: string; giftItem?: string; replyToId?: string; shareClueId?: string }) =>
     request<{ id: string; sent: boolean; giftTransferred?: boolean }>('/game/message', { method: 'POST', body: JSON.stringify(data) }),
   markMessagesRead: (characterId: string, messageIds?: string[]) =>
     request<{ success: boolean }>('/game/messages/read', { method: 'POST', body: JSON.stringify({ characterId, messageIds }) }),
@@ -116,4 +118,22 @@ export const api = {
 
   getLogs: (characterId: string) =>
     request<{ observations: any[]; myActions: any[]; worldEvents: any[]; messages: GameMessage[]; quests: Quest[]; skills: Skill[]; keyFacts: KeyFact[] }>('/game/logs/' + characterId),
+
+  getMystery: (roomId: string) =>
+    request<WorldMystery | null>('/game/mystery/' + roomId),
+  generateMystery: (roomId: string) =>
+    request<{ id: string; title: string; clueCount: number }>('/game/mystery/generate', { method: 'POST', body: JSON.stringify({ roomId }) }, 30000),
+  attemptMysterySolve: (roomId: string, characterId: string, answer: string) =>
+    request<{ solved: boolean; message?: string; secret?: string; rewardItems?: string[] }>('/game/mystery/attempt-solve', { method: 'POST', body: JSON.stringify({ roomId, characterId, answer }) }),
+
+  getCrisis: (roomId: string) =>
+    request<CrisisData | null>('/game/crisis/' + roomId),
+  generateCrisis: (roomId: string) =>
+    request<{ id: string; title: string; deadline: string }>('/game/crisis/generate', { method: 'POST', body: JSON.stringify({ roomId }) }, 30000),
+
+  getRelationships: (characterId: string) =>
+    request<Relationship[]>('/game/relationships/' + characterId),
+
+  getCatchUp: (characterId: string) =>
+    request<{ needed: boolean; summary: string; events: { text: string; actor: string; date: string; impact: string }[]; notableEvents: { text: string; actor: string; date: string }[]; unreadObs: number; unreadMsgs: number; crisis: { title: string; deadline: string } | null; newClues: { text: string; foundBy: string; location: string }[]; daysAway: number }>('/game/catch-up/' + characterId),
 }

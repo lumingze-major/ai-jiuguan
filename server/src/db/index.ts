@@ -41,6 +41,11 @@ function initSchema() {
     CREATE TABLE IF NOT EXISTS factions (id TEXT PRIMARY KEY, roomId TEXT NOT NULL REFERENCES rooms(id), name TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', leaderCharacterId TEXT NOT NULL DEFAULT '', reputation TEXT NOT NULL DEFAULT '0', createdAt TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE TABLE IF NOT EXISTS npcs (id TEXT PRIMARY KEY, roomId TEXT NOT NULL REFERENCES rooms(id), name TEXT NOT NULL, identity TEXT NOT NULL DEFAULT '', personality TEXT NOT NULL DEFAULT '[]', secrets TEXT NOT NULL DEFAULT '[]', locationId TEXT NOT NULL DEFAULT '', dialogueHint TEXT NOT NULL DEFAULT '', tradeItems TEXT NOT NULL DEFAULT '[]', createdAt TEXT NOT NULL DEFAULT (datetime('now')));
     CREATE TABLE IF NOT EXISTS skills (id TEXT PRIMARY KEY, characterId TEXT NOT NULL REFERENCES characters(id), name TEXT NOT NULL, level INTEGER NOT NULL DEFAULT 1, xp INTEGER NOT NULL DEFAULT 0, maxLevel INTEGER NOT NULL DEFAULT 5, createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE IF NOT EXISTS world_mysteries (id TEXT PRIMARY KEY, roomId TEXT NOT NULL REFERENCES rooms(id), title TEXT NOT NULL, description TEXT NOT NULL DEFAULT '', secret TEXT NOT NULL DEFAULT '', totalClues INTEGER NOT NULL DEFAULT 5, foundClueCount INTEGER NOT NULL DEFAULT 0, isRevealed INTEGER NOT NULL DEFAULT 0, revealedAt TEXT, rewardItems TEXT NOT NULL DEFAULT '[]', createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE IF NOT EXISTS mystery_clues (id TEXT PRIMARY KEY, mysteryId TEXT NOT NULL REFERENCES world_mysteries(id), roomId TEXT NOT NULL, clueText TEXT NOT NULL, hintLocation TEXT NOT NULL, requiredSkill TEXT NOT NULL DEFAULT '', isFound INTEGER NOT NULL DEFAULT 0, foundByCharacterId TEXT, foundAt TEXT, createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE IF NOT EXISTS crises (id TEXT PRIMARY KEY, roomId TEXT NOT NULL REFERENCES rooms(id), title TEXT NOT NULL, description TEXT NOT NULL, crisisType TEXT NOT NULL, severity INTEGER NOT NULL DEFAULT 1, requiredContributions INTEGER NOT NULL DEFAULT 10, currentContributions INTEGER NOT NULL DEFAULT 0, deadline TEXT NOT NULL, isResolved INTEGER NOT NULL DEFAULT 0, isFailed INTEGER NOT NULL DEFAULT 0, resolvedAt TEXT, failureEffect TEXT NOT NULL DEFAULT '', successReward TEXT NOT NULL DEFAULT '[]', createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE IF NOT EXISTS crisis_contributions (id TEXT PRIMARY KEY, crisisId TEXT NOT NULL REFERENCES crises(id), characterId TEXT NOT NULL, actionText TEXT NOT NULL, contributionValue INTEGER NOT NULL DEFAULT 1, skillUsed TEXT NOT NULL, createdAt TEXT NOT NULL DEFAULT (datetime('now')));
+    CREATE TABLE IF NOT EXISTS relationships (id TEXT PRIMARY KEY, roomId TEXT NOT NULL, fromCharacterId TEXT NOT NULL, toCharacterId TEXT NOT NULL, bondType TEXT NOT NULL DEFAULT 'neutral', bondStrength INTEGER NOT NULL DEFAULT 0, trustLevel INTEGER NOT NULL DEFAULT 50, sharedSecrets TEXT NOT NULL DEFAULT '[]', interactions INTEGER NOT NULL DEFAULT 0, lastInteractionAt TEXT, createdAt TEXT NOT NULL DEFAULT (datetime('now')), updatedAt TEXT NOT NULL DEFAULT (datetime('now')));
   `)
   // Migrations for existing DBs
   try { db.run("ALTER TABLE rooms ADD COLUMN creatorUserId TEXT NOT NULL DEFAULT ''") } catch (e) {}
@@ -75,6 +80,11 @@ function initSchema() {
   try { db.run("CREATE INDEX IF NOT EXISTS idx_obs_char ON observations(characterId, readAt)") } catch (e) {}
   try { db.run("CREATE INDEX IF NOT EXISTS idx_quests_char ON quests(characterId, isCompleted)") } catch (e) {}
   try { db.run("CREATE INDEX IF NOT EXISTS idx_skills_char ON skills(characterId)") } catch (e) {}
+  try { db.run("CREATE INDEX IF NOT EXISTS idx_mysteries_room ON world_mysteries(roomId, isRevealed)") } catch (e) {}
+  try { db.run("CREATE INDEX IF NOT EXISTS idx_clues_mystery ON mystery_clues(mysteryId, isFound)") } catch (e) {}
+  try { db.run("CREATE INDEX IF NOT EXISTS idx_crises_room ON crises(roomId, isResolved, isFailed)") } catch (e) {}
+  try { db.run("CREATE INDEX IF NOT EXISTS idx_relationships_from ON relationships(fromCharacterId, toCharacterId)") } catch (e) {}
+  try { db.run("CREATE UNIQUE INDEX IF NOT EXISTS idx_relationships_unique ON relationships(fromCharacterId, toCharacterId)") } catch (e) {}
 }
 
 export function getDb() {

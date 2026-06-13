@@ -1,6 +1,6 @@
 import OpenAI from 'openai';
 import { v4 as uuid } from 'uuid';
-import { buildScenePrompt, buildActionResultPrompt, buildRoomSuggestionPrompt, buildRandomEventPrompt, buildCharacterSuggestionPrompt, buildDailySummaryPrompt, buildDreamPrompt, buildNpcDialoguePrompt, buildQuestSuggestionPrompt } from './promptTemplates.js';
+import { buildScenePrompt, buildActionResultPrompt, buildRoomSuggestionPrompt, buildRandomEventPrompt, buildCharacterSuggestionPrompt, buildDailySummaryPrompt, buildDreamPrompt, buildNpcDialoguePrompt, buildQuestSuggestionPrompt, buildFreeActionInferPrompt, buildFreeActionResultPrompt, buildMysteryGenerationPrompt, buildCrisisGenerationPrompt } from './promptTemplates.js';
 
 let client: OpenAI | null = null;
 
@@ -167,6 +167,14 @@ export async function generateScene(params: {
   skills?: string[]
   crisisEvent?: string
   factionName?: string
+  mysteryTitle?: string
+  mysteryDescription?: string
+  mysteryProgress?: string
+  crisisTitle?: string
+  crisisDescription?: string
+  crisisType?: string
+  crisisProgress?: string
+  relationships?: string
 }): Promise<{
   sceneText: string
   observations: string[]
@@ -208,6 +216,7 @@ export async function generateActionResult(params: {
   otherCharacters?: string[]
   currentLocation?: string
   locationItems?: string[]
+  relationships?: string
 }): Promise<{
   resultTextForActor: string
   truth: string
@@ -265,6 +274,8 @@ export async function generateRandomEvent(worldSetting: string, worldStyle: stri
   publicText: string
   statChanges: Record<string, any>
   optionHint: string
+  newLocationHint?: string
+  newNpcHint?: string
 }> {
   const fallback = {
     eventSize: 'small',
@@ -272,7 +283,9 @@ export async function generateRandomEvent(worldSetting: string, worldStyle: stri
     eventTitle: '窗外风声',
     publicText: '一阵风吹过，窗外的树叶沙沙作响。',
     statChanges: {},
-    optionHint: ''
+    optionHint: '',
+    newLocationHint: '',
+    newNpcHint: '',
   }
   if (isAIConfigured()) {
     try {
@@ -489,4 +502,192 @@ export async function generateQuestSuggestions(params: {
   return [
     { title: '探听风声', description: '在世界中寻找关于自己目标的线索', targetCount: 1, rewardItems: ['情报残页'] },
   ]
+}
+
+// ============================================================
+// Free Action Inference
+// ============================================================
+export async function inferFreeAction(params: {
+  actionText: string
+  characterName: string
+  characterIdentity?: string
+  currentLocation?: string
+  characterInventory?: string[]
+  otherCharacters?: string[]
+  currentEnergy?: string
+  activeQuests?: string[]
+}): Promise<{ riskLevel: string; tone: string; estimatedTime: string }> {
+  const fallback = { riskLevel: 'medium', tone: '冒险', estimatedTime: '约15分钟' }
+  if (isAIConfigured()) {
+    try {
+      const prompt = buildFreeActionInferPrompt(params)
+      const data = await generateJsonCompletion(prompt, 0.3)
+      if (data && data.riskLevel && data.tone) {
+        // Clamp risk level
+        const validRisk = ['low', 'medium', 'high'].includes(data.riskLevel) ? data.riskLevel : 'medium'
+        // Clamp tone
+        const validTones = ['调查', '社交', '冒险', '隐藏', '对抗', '休息', '创造', '移动']
+        const validTone = validTones.includes(data.tone) ? data.tone : '冒险'
+        // Auto-upgrade risk if energy is low
+        if ((params.currentEnergy === 'exhausted' || params.currentEnergy === 'tired') && validRisk === 'low') {
+          return { riskLevel: 'medium', tone: validTone, estimatedTime: data.estimatedTime || '约15分钟' }
+        }
+        return { riskLevel: validRisk, tone: validTone, estimatedTime: data.estimatedTime || '约15分钟' }
+      }
+    } catch (err) {
+      console.error('[AI] Free action inference failed:', err)
+    }
+  }
+  return fallback
+}
+
+// ============================================================
+// Free Action Result Generation
+// ============================================================
+export async function generateFreeActionResult(params: {
+  characterName: string
+  personality: string
+  actionText: string
+  riskLevel: string
+  tone: string
+  last7Summary: string
+  worldState: string
+  characterGender?: string
+  characterIdentity?: string
+  characterBackground?: string
+  characterInventory?: string[]
+  otherCharacters?: string[]
+  currentLocation?: string
+  locationItems?: string[]
+  relationships?: string
+  recentMemories?: string[]
+}): Promise<{
+  resultTextForActor: string
+  truth: string
+  visibility: string
+  statePatch: { op: string; text: string; targetId?: string }[]
+  riskOutcome: string
+}> {
+  if (isAIConfigured()) {
+    try {
+      const prompt = buildFreeActionResultPrompt(params)
+      const data = await generateJsonCompletion(prompt, 0.6)
+      if (data && data.resultTextForActor) {
+        return {
+          resultTextForActor: truncateText(data.resultTextForActor, 250),
+          truth: data.truth || '',
+          visibility: data.visibility || 'private',
+          statePatch: data.statePatch || [],
+          riskOutcome: data.riskOutcome || 'success'
+        }
+      }
+    } catch (err) {
+      console.error('[AI] Free action result generation failed, falling back to mock:', err)
+    }
+  }
+
+  const result = MOCK_RESULTS[mockResultIndex]
+  mockResultIndex = (mockResultIndex + 1) % MOCK_RESULTS.length
+  return result
+}
+
+// ============================================================
+// Mystery Generation
+// ============================================================
+export async function generateMystery(params: {
+  worldSetting: string
+  worldStyle: string
+  characterNames: string[]
+}): Promise<{
+  title: string
+  description: string
+  secret: string
+  totalClues: number
+  rewardItems: string[]
+  clues: { clueText: string; hintLocation: string; requiredSkill: string }[]
+} | null> {
+  if (isAIConfigured()) {
+    try {
+      const prompt = buildMysteryGenerationPrompt(params)
+      const data = await generateJsonCompletion(prompt, 0.8)
+      if (data && data.title && data.clues && Array.isArray(data.clues)) {
+        return {
+          title: data.title,
+          description: data.description || '',
+          secret: data.secret || '',
+          totalClues: data.totalClues || data.clues.length,
+          rewardItems: data.rewardItems || [],
+          clues: data.clues.slice(0, 8),
+        }
+      }
+    } catch (err) {
+      console.error('[AI] Mystery generation failed:', err)
+    }
+  }
+  // Fallback
+  return {
+    title: '消失的真相',
+    description: '这个世界的某个角落隐藏着一个被刻意掩盖的秘密。零星的线索散落各处，等待有人将它们拼凑起来。',
+    secret: '这个世界的创建者留下的一个隐藏机制',
+    totalClues: 5,
+    rewardItems: ['真相之眼', '创世者手记'],
+    clues: [
+      { clueText: '墙壁上的刻痕似乎是一种古老的语言', hintLocation: '起点', requiredSkill: '洞察Lv1' },
+      { clueText: '老者低声提到"他们不想让你知道"', hintLocation: '集市', requiredSkill: '交际Lv2' },
+      { clueText: '密道尽头有一面破碎的镜子', hintLocation: '暗巷', requiredSkill: '潜行Lv1' },
+      { clueText: '某件物品上刻着奇怪的编号', hintLocation: '码头', requiredSkill: '巧手Lv2' },
+      { clueText: '午夜时分能听到地下的低鸣', hintLocation: '地下室', requiredSkill: '勇气Lv2' },
+    ]
+  }
+}
+
+// ============================================================
+// Crisis Generation
+// ============================================================
+export async function generateCrisisForRoom(params: {
+  worldSetting: string
+  worldStyle: string
+  recentEvents: string
+  characterCount: number
+  existingCrisisTitle?: string
+}): Promise<{
+  title: string
+  description: string
+  crisisType: string
+  severity: number
+  requiredContributions: number
+  deadlineDays: number
+  failureEffect: string
+  successReward: string[]
+} | null> {
+  if (isAIConfigured()) {
+    try {
+      const prompt = buildCrisisGenerationPrompt(params)
+      const data = await generateJsonCompletion(prompt, 0.8)
+      if (data && data.title && data.crisisType) {
+        return {
+          title: data.title,
+          description: data.description || '',
+          crisisType: data.crisisType,
+          severity: Math.min(5, Math.max(1, data.severity || 3)),
+          requiredContributions: data.requiredContributions || Math.max(6, (data.severity || 3) * params.characterCount * 3),
+          deadlineDays: data.deadlineDays || 2,
+          failureEffect: data.failureEffect || '世界陷入更深的混乱',
+          successReward: data.successReward || [],
+        }
+      }
+    } catch (err) {
+      console.error('[AI] Crisis generation failed:', err)
+    }
+  }
+  return {
+    title: '暗潮涌动',
+    description: '一股不明势力正在暗中活动，如果不及时应对，整个世界都将陷入危险。',
+    crisisType: 'explore',
+    severity: 3,
+    requiredContributions: 12,
+    deadlineDays: 2,
+    failureEffect: '不明势力扩大影响，所有角色精力受损',
+    successReward: ['守护者勋章'],
+  }
 }

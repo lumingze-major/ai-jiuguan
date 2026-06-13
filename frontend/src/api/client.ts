@@ -1,6 +1,6 @@
 import type { Room, SceneData, ActionResult, Observation, DailyStory, Character, RoomSuggestion, CharacterSuggestion, GameMessage, GameLocation, Quest, Skill, Faction, NpcDialogueResult, RoomCharacter, KeyFact } from '../types'
 
-const BASE = '/api'
+const BASE = import.meta.env.VITE_API_BASE || '/api'
 
 function getUserId(): string {
   return localStorage.getItem('userId') || ''

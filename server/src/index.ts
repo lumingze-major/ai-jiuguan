@@ -18,7 +18,13 @@ const __dirname = path.dirname(__filename);
 const app = express();
 const PORT = parseInt(process.env.PORT || '3001', 10);
 
-app.use(cors());
+app.use(cors({
+  origin: function (origin, callback) {
+    if (!origin || process.env.NODE_ENV !== 'production') return callback(null, true)
+    callback(null, true)
+  },
+  credentials: true,
+}));
 app.use(express.json());
 
 app.get('/health', (_req, res) => {
